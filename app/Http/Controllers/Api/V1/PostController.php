@@ -6,9 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StorePostRequest;
 use App\Http\Resources\PostResource;
 use App\Models\Post;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\Json\ResourceCollection;
+use Illuminate\Support\Facades\Auth;
 
 class PostController extends Controller
 {
@@ -17,7 +17,10 @@ class PostController extends Controller
      */
     public function index(): ResourceCollection
     {
-        return PostResource::collection(Post::with('author')->get());
+        $user = request()->user();
+        $posts = $user->posts()->get();
+
+        return PostResource::collection($posts);
     }
 
     /**
@@ -26,7 +29,7 @@ class PostController extends Controller
     public function store(StorePostRequest $request): JsonResource
     {
         $data = $request->validated();
-        $data['author_id'] = 2;
+        $data['author_id'] = Auth::id();
         $post = Post::create($data);
 
         return new PostResource($post);
@@ -37,18 +40,18 @@ class PostController extends Controller
      */
     public function show(Post $post): JsonResource
     {
+        abort_if(Auth::id() != $post->author_id, 403, 'Access Forbidden');
+
         return new PostResource($post);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Post $post): JsonResource
+    public function update(StorePostRequest $request, Post $post): JsonResource
     {
-        $data = $request->validate([
-            'title' => 'required|string|min:2',
-            'body' => 'required|string|min:2',
-        ]);
+        abort_if(Auth::id() != $post->author_id, 403, 'Access Forbidden');
+        $data = $request->validated();
         $post->update($data);
 
         return new PostResource($post);
@@ -59,6 +62,8 @@ class PostController extends Controller
      */
     public function destroy(Post $post)
     {
+        abort_if(Auth::id() != $post->author_id, 403, 'Access Forbidden');
+
         $post->delete();
 
         return response()->noContent();
